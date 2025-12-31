@@ -1,0 +1,670 @@
+{
+  "name": "Intelligent Multi-Platform Social Media Scheduler",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 30
+            }
+          ]
+        }
+      },
+      "id": "schedule-trigger",
+      "name": "Schedule Trigger - Every 30 mins",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [220, 340],
+      "notes": "Checks for posts to publish every 30 minutes"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.CONTENT_SOURCE_WEBHOOK }}",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "fetch_type",
+              "value": "pending_posts"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "fetch-content",
+      "name": "Fetch Pending Content",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [420, 340],
+      "notes": "Fetches content from your content management system or database"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Optimal posting times configuration (in UTC)\nconst optimalTimes = {\n  linkedin: {\n    // Best times: Tuesday-Thursday, 8-10am and 5-6pm\n    days: [2, 3, 4], // Tuesday, Wednesday, Thursday\n    timeSlots: [\n      { start: 8, end: 10 },   // Morning UK (8-10am GMT)\n      { start: 13, end: 15 },  // Morning US East (8-10am EST)\n      { start: 16, end: 18 },  // Morning US West (8-10am PST)\n      { start: 17, end: 18 }   // Evening UK (5-6pm GMT)\n    ]\n  },\n  facebook: {\n    // Best times: Wednesday-Friday, 11am-1pm and 7-9pm\n    days: [3, 4, 5], // Wednesday, Thursday, Friday\n    timeSlots: [\n      { start: 11, end: 13 },  // Lunch UK\n      { start: 16, end: 18 },  // Lunch US East\n      { start: 19, end: 21 },  // Evening UK\n      { start: 0, end: 2 }     // Evening US (next day UTC)\n    ]\n  },\n  instagram: {\n    // Best times: Monday-Friday, 11am-1pm and 5-7pm\n    days: [1, 2, 3, 4, 5], // Monday through Friday\n    timeSlots: [\n      { start: 11, end: 13 },  // Lunch engagement peak\n      { start: 17, end: 19 },  // After work peak\n      { start: 6, end: 8 }     // Early morning\n    ]\n  },\n  tiktok: {\n    // Best times: Tuesday-Thursday, 6-10am and 7-11pm\n    days: [2, 3, 4], // Tuesday, Wednesday, Thursday\n    timeSlots: [\n      { start: 6, end: 10 },   // Morning peak\n      { start: 19, end: 23 },  // Evening peak\n      { start: 12, end: 15 }   // Afternoon secondary peak\n    ]\n  }\n};\n\n// Get current time info\nconst now = new Date();\nconst currentHourUTC = now.getUTCHours();\nconst currentDay = now.getUTCDay();\nconst currentMinute = now.getUTCMinutes();\n\n// Function to check if current time is optimal for a platform\nfunction isOptimalTime(platform) {\n  const config = optimalTimes[platform];\n  \n  // Check if today is an optimal day\n  if (!config.days.includes(currentDay)) {\n    return false;\n  }\n  \n  // Check if current hour is in any optimal time slot\n  for (const slot of config.timeSlots) {\n    if (currentHourUTC >= slot.start && currentHourUTC < slot.end) {\n      return true;\n    }\n  }\n  \n  return false;\n}\n\n// Function to calculate next optimal time for a platform\nfunction getNextOptimalTime(platform) {\n  const config = optimalTimes[platform];\n  let nextTime = new Date(now);\n  \n  // Find next optimal slot\n  for (let daysAhead = 0; daysAhead <= 7; daysAhead++) {\n    const checkDate = new Date(now);\n    checkDate.setUTCDate(checkDate.getUTCDate() + daysAhead);\n    const checkDay = checkDate.getUTCDay();\n    \n    if (config.days.includes(checkDay)) {\n      for (const slot of config.timeSlots) {\n        checkDate.setUTCHours(slot.start, 0, 0, 0);\n        if (checkDate > now) {\n          return checkDate.toISOString();\n        }\n      }\n    }\n  }\n  \n  return null;\n}\n\n// Process the content item\nconst content = $input.item.json;\n\n// Determine which platforms should post now\nconst platformsToPost = [];\nconst platformsToSchedule = [];\n\n// Check each platform\nif (content.platforms) {\n  for (const platform of content.platforms) {\n    const platformLower = platform.toLowerCase();\n    \n    if (isOptimalTime(platformLower)) {\n      platformsToPost.push({\n        platform: platform,\n        postNow: true,\n        content: content.content,\n        mediaUrl: content.mediaUrl,\n        hashtags: content.hashtags,\n        contentId: content.id\n      });\n    } else {\n      platformsToSchedule.push({\n        platform: platform,\n        postNow: false,\n        scheduleFor: getNextOptimalTime(platformLower),\n        content: content.content,\n        mediaUrl: content.mediaUrl,\n        hashtags: content.hashtags,\n        contentId: content.id\n      });\n    }\n  }\n}\n\n// Add timezone context\nconst timezoneInfo = {\n  currentUTC: now.toISOString(),\n  currentUKTime: new Date(now.toLocaleString(\"en-US\", {timeZone: \"Europe/London\"})),\n  currentUSEastTime: new Date(now.toLocaleString(\"en-US\", {timeZone: \"America/New_York\"})),\n  currentUSWestTime: new Date(now.toLocaleString(\"en-US\", {timeZone: \"America/Los_Angeles\"}))\n};\n\nreturn {\n  json: {\n    originalContent: content,\n    platformsToPost: platformsToPost,\n    platformsToSchedule: platformsToSchedule,\n    timezoneInfo: timezoneInfo,\n    processingTime: now.toISOString()\n  }\n};"
+      },
+      "id": "optimal-time-calculator",
+      "name": "Calculate Optimal Posting Times",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [620, 340]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "condition1",
+              "leftValue": "={{ $json.platformsToPost.length }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "check-posts-ready",
+      "name": "Posts Ready to Publish?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [820, 340]
+    },
+    {
+      "parameters": {
+        "fieldToSplitOut": "platformsToPost",
+        "options": {}
+      },
+      "id": "split-platforms",
+      "name": "Split by Platform",
+      "type": "n8n-nodes-base.itemLists",
+      "typeVersion": 3,
+      "position": [1020, 260]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.platform }}",
+                    "rightValue": "LinkedIn",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "LinkedIn"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.platform }}",
+                    "rightValue": "Facebook",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Facebook"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.platform }}",
+                    "rightValue": "Instagram",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Instagram"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.platform }}",
+                    "rightValue": "TikTok",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "TikTok"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "none"
+        }
+      },
+      "id": "route-by-platform",
+      "name": "Route by Platform",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3,
+      "position": [1220, 260]
+    },
+    {
+      "parameters": {
+        "resource": "post",
+        "operation": "create",
+        "text": "={{ $json.content }}",
+        "shareMediaCategory": "NONE",
+        "additionalFields": {}
+      },
+      "id": "linkedin-post",
+      "name": "Post to LinkedIn",
+      "type": "n8n-nodes-base.linkedIn",
+      "typeVersion": 1,
+      "position": [1420, 100],
+      "credentials": {
+        "linkedInOAuth2Api": {
+          "id": "linkedin-creds",
+          "name": "LinkedIn OAuth2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://graph.facebook.com/v18.0/{{ $env.FACEBOOK_PAGE_ID }}/feed",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "facebookGraphApi",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "message",
+              "value": "={{ $json.content }}"
+            },
+            {
+              "name": "link",
+              "value": "={{ $json.mediaUrl }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "facebook-post",
+      "name": "Post to Facebook",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1420, 220],
+      "credentials": {
+        "facebookGraphApi": {
+          "id": "facebook-creds",
+          "name": "Facebook Graph API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://graph.instagram.com/v18.0/{{ $env.INSTAGRAM_ACCOUNT_ID }}/media",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "facebookGraphApi",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "image_url",
+              "value": "={{ $json.mediaUrl }}"
+            },
+            {
+              "name": "caption",
+              "value": "={{ $json.content + ' ' + $json.hashtags }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "instagram-create-media",
+      "name": "Instagram - Create Media",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1420, 340],
+      "credentials": {
+        "facebookGraphApi": {
+          "id": "facebook-creds",
+          "name": "Facebook Graph API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://open.tiktokapis.com/v2/post/publish/video/init",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"post_info\": {\n    \"title\": \"{{ $json.content }}\",\n    \"description\": \"{{ $json.hashtags }}\",\n    \"disable_comment\": false,\n    \"privacy_level\": \"PUBLIC_TO_EVERYONE\",\n    \"video_url\": \"{{ $json.mediaUrl }}\"\n  },\n  \"source_info\": {\n    \"source\": \"n8n_automation\",\n    \"video_url\": \"{{ $json.mediaUrl }}\"\n  }\n}",
+        "options": {}
+      },
+      "id": "tiktok-post",
+      "name": "Post to TikTok",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1420, 460],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "tiktok-creds",
+          "name": "TikTok API"
+        }
+      },
+      "notes": "Requires TikTok API access - alternatively use Buffer or Hootsuite API"
+    },
+    {
+      "parameters": {
+        "amount": 2,
+        "unit": "seconds"
+      },
+      "id": "wait-instagram",
+      "name": "Wait 2 seconds",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [1620, 340],
+      "webhookId": "instagram-wait"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://graph.instagram.com/v18.0/{{ $env.INSTAGRAM_ACCOUNT_ID }}/media_publish",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "facebookGraphApi",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "creation_id",
+              "value": "={{ $json.id }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "instagram-publish",
+      "name": "Instagram - Publish",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1820, 340],
+      "credentials": {
+        "facebookGraphApi": {
+          "id": "facebook-creds",
+          "name": "Facebook Graph API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "success",
+              "name": "status",
+              "value": "posted",
+              "type": "string"
+            },
+            {
+              "id": "platform",
+              "name": "platform",
+              "value": "={{ $('route-by-platform').item.json.platform }}",
+              "type": "string"
+            },
+            {
+              "id": "timestamp",
+              "name": "postedAt",
+              "value": "={{ new Date().toISOString() }}",
+              "type": "string"
+            },
+            {
+              "id": "contentId",
+              "name": "contentId",
+              "value": "={{ $('route-by-platform').item.json.contentId }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "merge-results",
+      "name": "Merge Results",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [2020, 280]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.TRACKING_WEBHOOK }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json) }}",
+        "options": {}
+      },
+      "id": "update-tracking",
+      "name": "Update Tracking Database",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [2220, 280],
+      "notes": "Updates your tracking system with posting status"
+    },
+    {
+      "parameters": {
+        "fieldToSplitOut": "platformsToSchedule",
+        "options": {}
+      },
+      "id": "split-scheduled",
+      "name": "Split Scheduled Posts",
+      "type": "n8n-nodes-base.itemLists",
+      "typeVersion": 3,
+      "position": [1020, 420]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.SCHEDULER_WEBHOOK }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"platform\": \"{{ $json.platform }}\",\n  \"content\": \"{{ $json.content }}\",\n  \"mediaUrl\": \"{{ $json.mediaUrl }}\",\n  \"hashtags\": \"{{ $json.hashtags }}\",\n  \"scheduleFor\": \"{{ $json.scheduleFor }}\",\n  \"contentId\": \"{{ $json.contentId }}\"\n}",
+        "options": {}
+      },
+      "id": "store-scheduled",
+      "name": "Store for Later Posting",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1220, 420],
+      "notes": "Stores posts for optimal time scheduling"
+    },
+    {
+      "parameters": {
+        "content": "## Intelligent Social Media Scheduler\n\nThis workflow intelligently posts to multiple social media platforms based on optimal posting times for maximum engagement.\n\n### Features:\n- **Smart Timing**: Posts at optimal times for each platform\n- **Timezone Aware**: Handles UK and US time zones\n- **Multi-Platform**: LinkedIn, Facebook, Instagram, TikTok\n- **Queue Management**: Schedules posts for optimal times\n\n### Setup Required:\n1. Configure social media API credentials\n2. Set environment variables for page/account IDs\n3. Set up content source webhook\n4. Configure tracking/scheduler webhooks\n\n### Optimal Times:\n- **LinkedIn**: Tue-Thu, 8-10am & 5-6pm\n- **Facebook**: Wed-Fri, 11am-1pm & 7-9pm  \n- **Instagram**: Mon-Fri, 11am-1pm & 5-7pm\n- **TikTok**: Tue-Thu, 6-10am & 7-11pm",
+        "height": 464.7796218537865,
+        "width": 428.6739395185486,
+        "color": 5
+      },
+      "id": "documentation",
+      "name": "Documentation",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [-100, 180]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Content Processing and Format Adaptation\n// Adapts content for each platform's requirements\n\nconst content = $input.item.json;\nconst platform = content.platform || 'general';\n\n// Platform-specific character limits and formatting\nconst platformFormats = {\n  linkedin: {\n    maxLength: 3000,\n    hashtagLimit: 30,\n    supportsMedia: true,\n    supportsVideo: true,\n    requiresBusinessTone: true\n  },\n  facebook: {\n    maxLength: 63206,\n    hashtagLimit: 10,\n    supportsMedia: true,\n    supportsVideo: true,\n    requiresBusinessTone: false\n  },\n  instagram: {\n    maxLength: 2200,\n    hashtagLimit: 30,\n    supportsMedia: true,\n    supportsVideo: true,\n    requiresVisualContent: true\n  },\n  tiktok: {\n    maxLength: 2200,\n    hashtagLimit: 100,\n    supportsMedia: false,\n    supportsVideo: true,\n    requiresVideoContent: true\n  }\n};\n\n// Format content for platform\nfunction formatForPlatform(text, platform) {\n  const format = platformFormats[platform.toLowerCase()];\n  \n  if (!format) return text;\n  \n  // Truncate if needed\n  let formattedText = text;\n  if (text.length > format.maxLength) {\n    formattedText = text.substring(0, format.maxLength - 3) + '...';\n  }\n  \n  // Adjust tone if needed\n  if (format.requiresBusinessTone) {\n    // Add professional touches\n    formattedText = formattedText.replace(/!/g, '.');\n  }\n  \n  return formattedText;\n}\n\n// Process hashtags\nfunction processHashtags(hashtags, platform) {\n  const format = platformFormats[platform.toLowerCase()];\n  if (!format) return hashtags;\n  \n  const hashtagArray = hashtags.split(' ').filter(tag => tag.startsWith('#'));\n  const limitedHashtags = hashtagArray.slice(0, format.hashtagLimit);\n  \n  return limitedHashtags.join(' ');\n}\n\n// Validate media requirements\nfunction validateMedia(mediaUrl, mediaType, platform) {\n  const format = platformFormats[platform.toLowerCase()];\n  \n  if (!format) return { valid: true, reason: 'Unknown platform' };\n  \n  if (mediaType === 'video' && !format.supportsVideo) {\n    return { valid: false, reason: 'Platform does not support video' };\n  }\n  \n  if (mediaType === 'image' && !format.supportsMedia) {\n    return { valid: false, reason: 'Platform does not support images' };\n  }\n  \n  if (format.requiresVideoContent && mediaType !== 'video') {\n    return { valid: false, reason: 'Platform requires video content' };\n  }\n  \n  return { valid: true, reason: 'Media compatible' };\n}\n\n// Process the content\nconst processedContent = {\n  ...content,\n  formattedContent: formatForPlatform(content.content || '', platform),\n  formattedHashtags: processHashtags(content.hashtags || '', platform),\n  mediaValidation: validateMedia(\n    content.mediaUrl || '', \n    content.mediaType || 'image', \n    platform\n  ),\n  platformConfig: platformFormats[platform.toLowerCase()] || {}\n};\n\nreturn {\n  json: processedContent\n};"
+      },
+      "id": "format-content",
+      "name": "Format Content per Platform",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [820, 140],
+      "notes": "Adapts content format for each platform's requirements"
+    }
+  ],
+  "connections": {
+    "schedule-trigger": {
+      "main": [
+        [
+          {
+            "node": "fetch-content",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "fetch-content": {
+      "main": [
+        [
+          {
+            "node": "optimal-time-calculator",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "optimal-time-calculator": {
+      "main": [
+        [
+          {
+            "node": "check-posts-ready",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "check-posts-ready": {
+      "main": [
+        [
+          {
+            "node": "split-platforms",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "format-content",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "split-scheduled",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "split-platforms": {
+      "main": [
+        [
+          {
+            "node": "route-by-platform",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "route-by-platform": {
+      "main": [
+        [
+          {
+            "node": "linkedin-post",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "facebook-post",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "instagram-create-media",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "tiktok-post",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "linkedin-post": {
+      "main": [
+        [
+          {
+            "node": "merge-results",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "facebook-post": {
+      "main": [
+        [
+          {
+            "node": "merge-results",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "instagram-create-media": {
+      "main": [
+        [
+          {
+            "node": "wait-instagram",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "wait-instagram": {
+      "main": [
+        [
+          {
+            "node": "instagram-publish",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "instagram-publish": {
+      "main": [
+        [
+          {
+            "node": "merge-results",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "tiktok-post": {
+      "main": [
+        [
+          {
+            "node": "merge-results",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "merge-results": {
+      "main": [
+        [
+          {
+            "node": "update-tracking",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "split-scheduled": {
+      "main": [
+        [
+          {
+            "node": "store-scheduled",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "staticData": null,
+  "meta": {
+    "templateId": "intelligent-social-scheduler-v1"
+  },
+  "pinData": {},
+  "versionId": "1.0.0",
+  "triggerCount": 1,
+  "tags": [
+    {
+      "name": "Social Media",
+      "createdAt": "2024-01-01T00:00:00.000Z"
+    },
+    {
+      "name": "Automation",
+      "createdAt": "2024-01-01T00:00:00.000Z"
+    },
+    {
+      "name": "Scheduling",
+      "createdAt": "2024-01-01T00:00:00.000Z"
+    }
+  ]
+}

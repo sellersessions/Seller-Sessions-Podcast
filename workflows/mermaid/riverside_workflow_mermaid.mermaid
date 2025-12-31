@@ -1,0 +1,142 @@
+graph TD
+    %% Manual Riverside Setup
+    A[👤 User Creates Riverside Session] --> B[📅 Sets Date: Tuesday 4PM GMT+1]
+    B --> C[🎙️ Adds Description & Show Details]
+    C --> D[📱 Publishes to LinkedIn/Facebook/YouTube]
+    
+    %% Detection & Safety Guards
+    D --> E{🔍 n8n Detection Method?}
+    E -->|Option 1| F[📧 Email Monitor - Riverside Notifications]
+    E -->|Option 2| G[🕐 Schedule Trigger - Monday 4PM]
+    E -->|Option 3| H[📝 Manual Webhook Trigger]
+    
+    %% Email Detection Path
+    F --> F1[📨 Gmail: Monitor for 'Riverside Session Scheduled']
+    F1 --> F2{📋 Parse Email Content}
+    F2 -->|Success| F3[✅ Extract: Date, Title, Description]
+    F2 -->|Fail| F4[❌ Slack Alert: Email Parse Failed]
+    F4 --> F5[🛑 Stop Workflow]
+    
+    %% Schedule Detection Path  
+    G --> G1[📅 Calculate Next Tuesday]
+    G1 --> G2{🔍 Check if Episode Exists}
+    G2 -->|Found| G3[✅ Extract Show Details]
+    G2 -->|Not Found| G4[❌ Slack Alert: No Episode Found]
+    G4 --> G5[🛑 Stop Workflow]
+    
+    %% Manual Trigger Path
+    H --> H1[👤 User Inputs Episode Details]
+    H1 --> H2[✅ Manual Validation Required]
+    
+    %% Convergence Point - Safety Validation
+    F3 --> I[🛡️ Safety Validation Layer]
+    G3 --> I
+    H2 --> I
+    
+    %% Safety Checks
+    I --> I1{📅 Date is Future Tuesday?}
+    I1 -->|No| I2[❌ Slack Alert: Invalid Date]
+    I2 --> I3[🛑 Stop Workflow]
+    I1 -->|Yes| I4{🕐 Time is 4PM GMT+1?}
+    I4 -->|No| I5[⚠️ Slack Warning: Time Mismatch]
+    I5 --> I6[🔄 Continue with Caution]
+    I4 -->|Yes| I7[✅ Validation Passed]
+    
+    %% Format Detection & Content Generation
+    I6 --> J[🎯 Week Format Detection]
+    I7 --> J
+    J --> J1{📊 Week 1,2,3,4 of Month?}
+    J1 -->|Week 1| J2[🔬 Tech Deep Dive Format]
+    J1 -->|Week 2| J3[💼 Industry Insights Format]
+    J1 -->|Week 3| J4[🚀 Founder Stories Format]
+    J1 -->|Week 4| J5[❓ Community Q&A Format]
+    
+    %% AI Content Generation with Safeguards
+    J2 --> K[🤖 OpenAI Content Generation]
+    J3 --> K
+    J4 --> K
+    J5 --> K
+    
+    K --> K1{🔑 OpenAI API Available?}
+    K1 -->|No| K2[❌ Slack Alert: API Down]
+    K2 --> K3[📝 Use Fallback Templates]
+    K1 -->|Yes| K4[🎨 Generate 3 Countdown Messages]
+    
+    K4 --> K5{📏 Content Length Check}
+    K5 -->|Too Long| K6[✂️ Auto-Truncate + Warning]
+    K5 -->|Good| K7[✅ Content Approved]
+    K6 --> K7
+    K3 --> K7
+    
+    %% Platform Scheduling with Cost Guards
+    K7 --> L[📱 Platform Distribution Setup]
+    L --> L1{💰 API Rate Limits OK?}
+    L1 -->|No| L2[❌ Slack Alert: Rate Limited]
+    L2 --> L3[⏰ Delay + Retry Queue]
+    L1 -->|Yes| L4[📋 Schedule Platform Posts]
+    
+    %% Countdown Execution Schedule
+    L4 --> M1[⏰ Monday 4PM: 24h Countdown]
+    L4 --> M2[⏰ Tuesday 4AM: 12h Countdown]  
+    L4 --> M3[⏰ Tuesday 1PM: 3h Countdown]
+    
+    %% Platform Posting with Failsafes
+    M1 --> N1[💼 LinkedIn Post]
+    M1 --> N2[📘 Facebook Post]
+    M2 --> N3[📸 Instagram Post]
+    M3 --> N4[🎵 TikTok Video]
+    
+    %% Individual Platform Safeguards
+    N1 --> N1A{🔑 LinkedIn API Working?}
+    N1A -->|No| N1B[❌ Log Failure + Continue]
+    N1A -->|Yes| N1C[✅ Post Success]
+    
+    N2 --> N2A{🔑 Facebook API Working?}
+    N2A -->|No| N2B[❌ Log Failure + Continue] 
+    N2A -->|Yes| N2C[✅ Post Success]
+    
+    N3 --> N3A{🔑 Instagram API Working?}
+    N3A -->|No| N3B[❌ Log Failure + Continue]
+    N3A -->|Yes| N3C[✅ Post Success]
+    
+    N4 --> N4A{🔑 TikTok API Working?}
+    N4A -->|No| N4B[❌ Log Failure + Continue]
+    N4A -->|Yes| N4C[✅ Post Success]
+    
+    %% Auto-Cleanup Schedule
+    N1C --> O1[⏰ Schedule Delete: 24h Later]
+    N2C --> O2[⏰ Schedule Delete: 24h Later]
+    N3C --> O3[⏰ Schedule Delete: 24h Later]
+    N4C --> O4[⏰ Schedule Delete: 24h Later]
+    
+    %% Final Reporting
+    O1 --> P[📊 Final Success Report]
+    O2 --> P
+    O3 --> P  
+    O4 --> P
+    N1B --> P
+    N2B --> P
+    N3B --> P
+    N4B --> P
+    
+    P --> P1[📧 Slack Summary: Posts Created/Failed]
+    P1 --> P2[✅ Workflow Complete]
+    
+    %% Emergency Manual Override
+    P2 --> Q[🚨 Manual Override Available]
+    Q --> Q1[👤 Force Delete Posts Early]
+    Q --> Q2[👤 Extend Post Duration]
+    Q --> Q3[👤 Retry Failed Platforms]
+
+    %% Styling
+    classDef manualAction fill:#1e3a8a,stroke:#3b82f6,stroke-width:2px,color:#ffffff
+    classDef safeguard fill:#92400e,stroke:#f59e0b,stroke-width:2px,color:#ffffff
+    classDef apiCall fill:#4c1d95,stroke:#8b5cf6,stroke-width:2px,color:#ffffff
+    classDef success fill:#166534,stroke:#22c55e,stroke-width:2px,color:#ffffff
+    classDef failure fill:#991b1b,stroke:#ef4444,stroke-width:2px,color:#ffffff
+    
+    class A,B,C,D,H1,Q1,Q2,Q3 manualAction
+    class I,I1,I4,K1,K5,L1,N1A,N2A,N3A,N4A safeguard
+    class F1,K,N1,N2,N3,N4 apiCall
+    class F3,G3,I7,K7,N1C,N2C,N3C,N4C,P2 success
+    class F4,G4,I2,K2,N1B,N2B,N3B,N4B failure
